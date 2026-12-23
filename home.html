@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>人工智能发展史 · 七个章节</title>
+<style>
+:root{
+  --bg:#0b0c0e; --ink:#f4f1ea; --muted:#a8a59d; --faint:#75726c;
+  --line:rgba(244,241,234,.16); --accent:#c8a87c; --accent2:#8faeaa;
+  --serif:"Songti SC","STSong","Noto Serif CJK SC",Georgia,serif;
+  --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--sans);
+  -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  height:100vh; height:100svh; min-height:620px;
+  display:flex; flex-direction:column; overflow-y:auto;
+  text-rendering:optimizeLegibility;
+}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+/* ---------- 背景画布 ---------- */
+#bg{position:absolute;left:0;top:0;width:100%;height:240px;z-index:-1;display:block;pointer-events:none}
+.vig{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(120% 100% at 50% 52%,transparent 32%,rgba(0,0,0,.34) 70%,rgba(0,0,0,.66) 100%)}
+.grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.035}
+.grain::after{content:"";position:absolute;inset:0;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/><feColorMatrix type='saturate' values='0'/></filter><rect width='120' height='120' filter='url(%23n)' opacity='.55'/></svg>")}
+
+/* ---------- 构建扫描线 ---------- */
+.buildline{position:fixed;top:0;bottom:0;left:0;width:1.5px;z-index:9;pointer-events:none;
+  opacity:0;transform:translate3d(-4vw,0,0);will-change:transform,opacity;
+  background:linear-gradient(180deg,transparent 4%,rgba(200,168,124,.55) 30%,rgba(234,222,200,.92) 50%,rgba(200,168,124,.55) 70%,transparent 96%);
+  box-shadow:0 0 26px rgba(200,168,124,.35),0 0 70px rgba(200,168,124,.14)}
+
+/* ---------- 顶部 ---------- */
+.top{position:relative;z-index:3;flex:0 0 auto;display:flex;align-items:center;gap:24px;
+  padding:0 clamp(20px,4.4vw,64px); height:68px;
+  opacity:0;transform:translateY(-6px);
+  clip-path:inset(0 100% 0 0);
+  transition:opacity .9s var(--ease) 1.05s,transform .9s var(--ease) 1.05s,
+             clip-path 1.05s var(--ease) .34s}
+body.ready .top{opacity:1;transform:none;clip-path:inset(0 0 0 0)}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);
+  font-size:10px;letter-spacing:.26em;text-transform:uppercase}
+.brand b{font-weight:400;color:var(--ink)}
+.brand::before{content:"";width:6px;height:6px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 3px rgba(200,168,124,.16);
+  animation:pulse 2.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(200,168,124,.16)}50%{box-shadow:0 0 0 6px rgba(200,168,124,.04)}}
+.count{font-family:var(--mono);font-size:9px;letter-spacing:.22em;color:var(--faint)}
+.top .right{margin-left:auto;display:flex;align-items:center;gap:18px}
+.lang{font-family:var(--mono);font-size:9px;letter-spacing:.18em;color:var(--faint);display:flex;gap:3px}
+.lang b{font-weight:400;color:var(--faint)}
+.lang b.on{color:var(--accent)}
+.lang i{font-style:normal;opacity:.45}
+.pill{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 16px;
+  border:1px solid var(--line);border-radius:99px;position:relative;overflow:hidden;
+  font-family:var(--mono);font-size:9px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--muted);transition:border-color .35s var(--ease),color .35s var(--ease)}
+.pill::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(200,168,124,.18),transparent);
+  transform:translateX(-100%);transition:transform .8s var(--ease)}
+.pill.ghost{border-color:transparent;color:var(--faint)}
+.pill.ghost:hover{border-color:rgba(244,241,234,.2);color:var(--ink);background:transparent}
+.pill:hover{border-color:rgba(200,168,124,.5);color:var(--accent)}
+.pill:hover::after{transform:translateX(100%)}
+
+/* ---------- 金线 ---------- */
+.hr{position:relative;z-index:3;flex:0 0 auto;height:1px;margin:0 clamp(20px,4.4vw,64px)}
+.hr i{display:block;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(200,168,124,.9) 12%,rgba(200,168,124,.9) 88%,transparent);
+  transform:scaleX(0);transition:transform 1.3s var(--ease) 1.6s}
+body.ready .hr i{transform:scaleX(1)}
+
+/* ---------- 主体 ---------- */
+main{position:relative;z-index:3;flex:1 1 auto;display:flex;flex-direction:column;
+  min-height:0;padding:0 clamp(20px,4.4vw,64px)}
+
+.rail{position:absolute;z-index:2;left:clamp(20px,4.4vw,64px);top:0;bottom:96px;width:1px;
+  background:linear-gradient(180deg,transparent,var(--line) 12%,var(--line) 88%,transparent);
+  transform:scaleY(0);transform-origin:top;transition:transform 1.15s var(--ease) 1.72s}
+body.ready .rail{transform:scaleY(1)}
+.rail span{position:absolute;left:14px;top:8%;
+  writing-mode:vertical-rl;font-family:var(--mono);font-size:8px;
+  letter-spacing:.34em;color:var(--faint);text-transform:uppercase;white-space:nowrap;
+  opacity:0;transition:opacity .8s ease 2.1s}
+body.ready .rail span{opacity:1}
+
+.head{position:relative;z-index:2;padding:clamp(30px,5.4vh,58px) 0 clamp(16px,2.4vh,28px);
+  padding-left:clamp(0px,2.6vw,44px)}
+.eyebrow{font-family:var(--mono);font-size:9px;letter-spacing:.24em;
+  color:var(--accent);text-transform:uppercase;margin:0 0 18px;
+  opacity:0;transform:translateY(8px);clip-path:inset(0 100% 0 0);
+  transition:opacity .8s var(--ease) .95s,transform .8s var(--ease) .95s,clip-path .95s var(--ease) .58s}
+body.ready .eyebrow{opacity:1;transform:none;clip-path:inset(0 0 0 0)}
+h1{font-family:var(--serif);font-weight:400;letter-spacing:-.012em;line-height:1.05;
+  font-size:clamp(38px,5.3vw,74px);margin:0;display:flex;gap:.02em}
+h1 span{display:inline-block;overflow:hidden;vertical-align:bottom}
+h1 i{display:inline-block;font-style:normal;
+  opacity:0;transform:translateY(30%);
+  transition:transform 1s var(--ease),opacity .7s ease}
+body.ready h1 i{opacity:1;transform:none}
+body.ready h1 span:nth-child(1) i{transition-delay:.42s}
+body.ready h1 span:nth-child(2) i{transition-delay:.50s}
+body.ready h1 span:nth-child(3) i{transition-delay:.58s}
+body.ready h1 span:nth-child(4) i{transition-delay:.66s}
+.lead{margin:22px 0 0;max-width:32em;font-size:clamp(13.5px,1.05vw,15px);
+  line-height:2.05;color:rgba(244,241,234,.62);
+  opacity:0;transform:translateY(10px);clip-path:inset(0 100% 0 0);
+  transition:opacity .9s var(--ease) .8s,transform .9s var(--ease) .8s,clip-path 1.05s var(--ease) .82s}
+body.ready .lead{opacity:1;transform:none;clip-path:inset(0 0 0 0)}
+
+/* ---------- 3D 轮播 ---------- */
+.stage{position:relative;z-index:2;flex:1 1 auto;min-height:250px;
+  margin:0 calc(-1 * clamp(20px,4.4vw,64px));
+  perspective:1500px;perspective-origin:50% 48%;
+  overflow:hidden;touch-action:pan-y;cursor:grab;
+  --cw:clamp(200px,16vw,320px);
+}
+.stage.dragging{cursor:grabbing}
+.cards{position:absolute;inset:0}
+
+/* 卡片：七种切角，不是纯矩形 */
+.cc{
+  position:absolute;left:50%;top:50%;
+  width:var(--cw);aspect-ratio:4/3;
+  border-radius:28px;
+  -webkit-user-drag:none;user-select:none;
+  opacity:0;
+}
+
+/* 1px 描边：外层做边，内层做面 */
+.cc .edge{position:absolute;inset:0;border-radius:28px;background:linear-gradient(160deg,rgba(244,241,234,.28),rgba(244,241,234,.06) 48%,rgba(244,241,234,.16))}
+.cc .cin{position:absolute;inset:1px;border-radius:27px;
+  background-color:#1B232C;
+  background-image:radial-gradient(135% 125% at 50% 46%,#323C49 0%,#292F3A 26%,#1E252E 52%,#151B23 76%,#0C1016 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),inset 0 0 40px rgba(0,0,0,.35);
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:clamp(15px,1.6vw,21px) clamp(16px,1.7vw,23px) clamp(14px,1.5vw,19px);
+  overflow:hidden}
+.cc .cin::before{content:"";position:absolute;right:-50px;bottom:-70px;width:210px;height:210px;
+  background:radial-gradient(circle,rgba(200,168,124,.2),transparent 68%);
+  opacity:.35;transition:opacity .6s var(--ease)}
+.cc.active .cin::before{opacity:1}
+
+/* 内部几何：每张不同 */
+.cc .geo{position:absolute;inset:0;pointer-events:none;opacity:.5;transition:opacity .6s}
+.cc.active .geo{opacity:1}
+.cc.active .cin{box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 0 0 1px rgba(200,168,124,.22),0 10px 28px rgba(0,0,0,.55)}
+.cc[data-n="01"] .geo{background:
+  linear-gradient(90deg,rgba(200,168,124,.16) 1px,transparent 1px) 0 0/58px 100%,
+  linear-gradient(180deg,transparent calc(100% - 34px),rgba(244,241,234,.06) 0)}
+.cc[data-n="02"] .geo{background:
+  linear-gradient(180deg,rgba(200,168,124,.14) 1px,transparent 1px) 0 0/100% 44px,
+  repeating-linear-gradient(135deg,rgba(244,241,234,.05) 0 1px,transparent 1px 9px)}
+.cc[data-n="03"] .geo{background:
+  linear-gradient(270deg,rgba(200,168,124,.13) 1px,transparent 1px) 100% 0/42px 100%,
+  linear-gradient(180deg,rgba(244,241,234,.05) 1px,transparent 1px) 0 0/100% 26px}
+.cc[data-n="04"] .geo{background:
+  radial-gradient(circle,rgba(244,241,234,.16) 1px,transparent 1.4px) 0 0/14px 14px,
+  linear-gradient(180deg,transparent calc(100% - 26px),rgba(200,168,124,.14) 0)}
+.cc[data-n="05"] .geo{background:
+  radial-gradient(circle at 74% 24%,transparent 0 26%,rgba(200,168,124,.14) 26.4% 26.8%,transparent 27.2%),
+  linear-gradient(90deg,rgba(244,241,234,.05) 1px,transparent 1px) 0 0/18px 100%}
+.cc[data-n="06"] .geo{background:
+  repeating-linear-gradient(45deg,rgba(200,168,124,.07) 0 1px,transparent 1px 16px),
+  linear-gradient(180deg,rgba(244,241,234,.05) 1px,transparent 1px) 0 0/100% 30px}
+.cc[data-n="07"] .geo{background:
+  linear-gradient(90deg,rgba(244,241,234,.055) 1px,transparent 1px) 0 0/22px 100%,
+  linear-gradient(180deg,rgba(244,241,234,.055) 1px,transparent 1px) 0 0/100% 22px}
+
+.cc .etop{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cc .eno{font-family:var(--mono);font-size:8px;letter-spacing:.2em;color:var(--accent);white-space:nowrap;
+  opacity:.5;transform:none;transition:opacity .5s var(--ease),transform .5s var(--ease)}
+.cc .etag{font-family:var(--mono);font-size:7px;letter-spacing:.16em;color:var(--faint);
+  text-transform:uppercase;white-space:nowrap;opacity:0;transition:opacity .5s var(--ease) .05s}
+.cc.active .eno{opacity:1;transform:none}
+.cc.active .etag{opacity:1}
+
+.cc .body{position:relative;z-index:2}
+.cc .h3{display:block;font-family:var(--serif);font-weight:400;letter-spacing:.01em;
+  font-size:clamp(15px,1.42vw,21px);line-height:1.32;margin-bottom:8px;
+  opacity:.34;transform:translateY(4px);transition:opacity .6s var(--ease) .1s,transform .6s var(--ease) .1s}
+.cc .sub{display:block;font-style:normal;font-size:clamp(9.5px,.72vw,11px);line-height:1.8;
+  color:rgba(244,241,234,.6);max-width:17em;
+  opacity:.26;transform:translateY(4px);transition:opacity .6s var(--ease) .18s,transform .6s var(--ease) .18s}
+.cc.active .h3,.cc.active .sub{opacity:1;transform:none}
+
+.cc .earrow{pointer-events:auto;padding:9px 15px;margin:-9px -15px -9px 0;
+  border:1px solid rgba(200,168,124,.34);background:rgba(200,168,124,.07);
+  transition:color .3s,text-shadow .3s,border-color .3s,background .3s,box-shadow .3s;
+  text-shadow:none;position:relative;z-index:2;display:inline-flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:8px;letter-spacing:.2em;color:var(--faint);
+  text-transform:uppercase;opacity:.22;transition:opacity .6s var(--ease) .26s,color .35s}
+.cc.active .earrow{pointer-events:none;opacity:1;color:var(--accent)}
+.cc .earrow u{text-decoration:none;transition:transform .35s var(--ease)}
+.cc:hover .earrow u{transform:translate(2px,-2px)}
+
+.cc::after{content:"";position:absolute;inset:0;z-index:6;pointer-events:none;
+  background:#07080A;opacity:var(--veil,0)}
+
+/* 激活时的扫描线 */
+.cc .scan{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;
+  background:linear-gradient(180deg,transparent,rgba(200,168,124,.13) 46%,transparent);
+  height:38%;transform:translateY(-40%)}
+.cc.active .scan{animation:scanDown 1.05s var(--ease) both}
+@keyframes scanDown{
+  0%{opacity:0;transform:translateY(-40%)}
+  16%{opacity:1}
+  100%{opacity:0;transform:translateY(300%)}
+}
+
+.edge-fade{position:absolute;top:0;bottom:0;width:13%;z-index:9;pointer-events:none}
+.edge-fade.l{left:0;background:linear-gradient(90deg,var(--bg),rgba(11,12,14,0))}
+.edge-fade.r{right:0;background:linear-gradient(270deg,var(--bg),rgba(11,12,14,0))}
+
+/* ---------- 控件 ---------- */
+.foot{position:relative;z-index:2;flex:0 0 auto;display:flex;align-items:center;gap:20px;padding:8px 0 10px;
+  opacity:0;transform:translateY(8px);
+  transition:opacity .9s var(--ease) 1.72s,transform .9s var(--ease) 1.72s}
+body.ready .foot{opacity:1;transform:none}
+.hint{font-family:var(--mono);font-size:8px;letter-spacing:.2em;color:var(--faint);text-transform:uppercase}
+.dots{display:flex;gap:7px;align-items:center}
+.dots i{display:block;width:5px;height:5px;border-radius:99px;background:rgba(244,241,234,.2);
+  transition:width .45s var(--ease),background .45s var(--ease);cursor:pointer}
+.dots i.on{width:18px;background:var(--accent)}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav button{width:34px;height:34px;border:1px solid var(--line);border-radius:99px;
+  display:grid;place-items:center;color:var(--muted);font-size:13px;
+  transition:border-color .3s var(--ease),color .3s var(--ease),background .3s var(--ease)}
+.nav button:hover{border-color:rgba(200,168,124,.5);color:var(--accent);background:rgba(200,168,124,.05)}
+.cap{position:relative;z-index:2;flex:0 0 auto;margin:0 0 clamp(14px,2vh,22px);
+  font-family:var(--mono);font-size:8px;letter-spacing:.16em;color:var(--faint);
+  opacity:0;
+  transition:opacity .9s var(--ease) 1.9s}
+body.ready .cap{opacity:1}
+
+/* ---------- 嵌入模式（被发展史作为首页封面时） ---------- */
+body.embed .top{display:none}
+body.embed .hr{display:none}
+body.embed main{justify-content:center;padding-top:clamp(18px,3vh,34px)}
+body.embed .cap{display:none}
+
+/* ---------- 响应式 ---------- */
+@media(max-width:900px){
+  .top{height:60px;gap:14px}
+  .count{display:none}
+  .pill{height:30px;padding:0 13px}
+  .rail{display:none}
+  .head{padding:20px 0 12px;padding-left:0}
+  .eyebrow{margin-bottom:14px;font-size:8px}
+  h1{font-size:clamp(34px,9vw,46px)}
+  .lead{margin-top:16px;font-size:13px;line-height:1.95}
+  main{justify-content:center;padding-bottom:clamp(14px,2.6vh,26px)}
+  .stage{--cw:min(40vw,170px);perspective:1100px;perspective-origin:50% 48%;
+    flex:0 0 auto;height:calc(var(--cw) * 1.55 + 120px);min-height:0}
+  .edge-fade{width:6%}
+  .cc .sub{max-width:none}
+  .foot{gap:14px;padding:6px 0 8px}
+  .hint{display:none}
+  .dots{margin-right:auto}
+  .nav{margin-left:0}
+  .cap{font-size:7.5px;letter-spacing:.1em;line-height:1.7}
+}
+@media(max-width:420px){ .stage{--cw:min(46vw,178px)} }
+@media(prefers-reduced-motion:reduce){
+  *{transition-duration:.01ms!important;animation-duration:.01ms!important}
+}
+
+/* Enter 作为矩形按钮：悬停时文字与外框一起发光，明确可点 */
+a.cc:hover .earrow,a.cc:focus-visible .earrow{
+  color:#f6e9cd;
+  border-color:rgba(232,200,148,.95);
+  background:rgba(200,168,124,.18);
+  text-shadow:0 0 10px rgba(238,206,152,.9),0 0 22px rgba(238,206,152,.5);
+  box-shadow:0 0 16px rgba(232,200,148,.35),inset 0 0 12px rgba(232,200,148,.18);
+}
+.dragging .earrow{transition:none}
+
+/* 整张卡片作为单一热区：原来 .cc 是 pointer-events:none，卡片中部会穿透到容器，
+   鼠标看着在卡上、实际点空。这里让 .cc 自身接管事件，子元素不再单独吃事件。 */
+a.cc{pointer-events:auto!important;cursor:pointer}
+a.cc *{pointer-events:none!important}
+</style>
+</head>
+<body>
+
+<div class="buildline" id="buildline"></div>
+<div class="vig"></div>
+<div class="grain"></div>
+
+<header class="top">
+  <a class="brand" href="home.html"><b>AI ATLAS</b></a>
+  <span class="count">01 — 07 / CHAPTERS</span>
+  <div class="right">
+    <span class="lang"><b class="on">中</b><i>/</i><b>EN</b></span>
+    <a class="pill ghost" href="index.html">完整长页 <span>↗</span></a>
+    <a class="pill" data-goto="1" href="index.html?s=1">开始阅读 <span>↗</span></a>
+  </div>
+</header>
+
+<div class="hr"><i></i></div>
+
+<main>
+  <canvas id="bg"></canvas>
+  <div class="rail"><span>Seven Chapters · 1943—2026</span></div>
+
+  <div class="head">
+    <p class="eyebrow">Chapters / 01—07</p>
+    <h1><span><i data-ch="七">七</i></span><span><i data-ch="个">个</i></span><span><i data-ch="章">章</i></span><span><i data-ch="节">节</i></span></h1>
+    <p class="lead">从 1943 年的一个问题，到 2026 年仍未关闭的争论。<br>七个切面，各有一批人、一些代价，和尚未定论的部分。</p>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="cards" id="cards">
+      <a class="cc" data-n="01" data-nav="ai-origin.html" href="ai-origin.html">
+        <span class="edge"></span>
+        <span class="cin">
+          <span class="geo"></span>
+          <span class="etop"><b class="eno">01 / Origin</b><i class="etag">1943—1956</i></span>
+          <span class="body"><b class="h3">AI 的产生</b><em class="sub">机器会思考吗？一个问题如何变成一门学科。</em></span>
+          <span class="earrow">Enter <u>↗</u></span>
+        </span>
+        <span class="scan"></span>
+      </a>
+      <a class="cc" data-n="02" data-nav="ai-growth.html" href="ai-growth.html">
+        <span class="edge"></span>
+        <span class="cin">
+          <span class="geo"></span>
+          <span class="etop"><b class="eno">02 / Growth</b><i class="etag">1956—2026</i></span>
+          <span class="body"><b class="h3">AI 如何发展</b><em class="sub">七十年里，两次寒冬与三次跃迁。</em></span>
+          <span class="earrow">Enter <u>↗</u></span>
+        </span>
+        <span class="scan"></span>
+      </a>
+      <a class="cc" data-n="03" data-nav="ai-training.html" href="ai-training.html">
+        <span class="edge"></span>
+        <span class="cin">
+          <span class="geo"></span>
+          <span class="etop"><b class="eno">03 / Training</b><i class="etag">Weights</i></span>
+          <span class="body"><b class="h3">AI 如何训练</b><em class="sub">数据如何变成参数，参数如何变成能力。</em></span>
+          <span class="earrow">Enter <u>↗</u></span>
+        </span>
+        <span class="scan"></span>
+      </a>
+      <a class="cc" data-n="04" data-nav="ai-thinking.html" href="ai-thinking.html">
+        <span class="edge"></span>
+        <span class="cin">
+          <span class="geo"></span>
+          <span class="etop"><b class="eno">04 / Thinking</b><i class="etag">Attention</i></span>
+          <span class="body"><b class="h3">AI 如何思考</b><em class="sub">内部没有句子，只有向量与权重。</em></span>
+          <span class="earrow">Enter <u>↗</u></span>
+        </span>
+        <span class="scan"></span>
+      </a>
+      <a class="cc" data-n="05" data-nav="ai-help.html" href="ai-help.html">
+        <span class="edge"></span>
+        <span class="cin">
+          <span class="geo"></span>
+          <span class="etop"><b class="eno">05 / Humans</b><i class="etag">Applied</i></span>
+          <span class="body"><b class="h3">AI 与人类</b><em class="sub">已经落地的帮助，比想象中具体。</em></span>
+          <span class="earrow">Enter <u>↗</u></span>
+        </span>
+        <span class="scan"></span>
+      </a>
+      <a class="cc" data-n="06" data-nav="ai-risk.html" href="ai-risk.html">
+        <span class="edge"></span>
+        <span class="cin">
+          <span class="geo"></span>
+          <span class="etop"><b class="eno">06 / Risk</b><i class="etag">Failure</i></span>
+          <span class="body"><b class="h3">AI 的隐患</b><em class="sub">偏见、能耗，与权力的集中。</em></span>
+          <span class="earrow">Enter <u>↗</u></span>
+        </span>
+        <span class="scan"></span>
+      </a>
+      <a class="cc" data-n="07" data-nav="ai-future.html" href="ai-future.html">
+        <span class="edge"></span>
+        <span class="cin">
+          <span class="geo"></span>
+          <span class="etop"><b class="eno">07 / Future</b><i class="etag">Open</i></span>
+          <span class="body"><b class="h3">未来方向</b><em class="sub">三条路径，各自的前提与代价。</em></span>
+          <span class="earrow">Enter <u>↗</u></span>
+        </span>
+        <span class="scan"></span>
+      </a>
+    </div>
+    <span class="edge-fade l"></span><span class="edge-fade r"></span>
+  </div>
+
+  <div class="foot">
+    <span class="hint">投影透视 · 左右淡出</span>
+    <div class="dots" id="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="nav"><button id="prev" aria-label="上一张">←</button><button id="next" aria-label="下一张">→</button></div>
+  </div>
+
+  <p class="cap">示意：拖动可横向切换，点击任意卡片进入章节 · 7 CHAPTERS / REAL-TIME　｜　深度长页：<a href="index.html" style="color:inherit;text-decoration:underline;text-underline-offset:3px">人工智能发展史 · 七个转折</a></p>
+</main>
+
+<script>
+(function(){
+  'use strict';
+
+  if (/[?&]embed=1/.test(location.search)) document.body.classList.add('embed');
+
+  var stage = document.getElementById('stage');
+  var navBtns = [].slice.call(document.querySelectorAll('[data-nav]'));
+  navBtns.forEach(function(el){
+    el.addEventListener('click', function(e){
+      var u = el.getAttribute('data-nav');
+      if (!u) return;
+      e.preventDefault(); e.stopPropagation();
+      /* 1) 首选：直接导航顶层窗口（同目录 file:// 下最可靠） */
+      try {
+        if (window.top && window.top !== window){ window.top.location.href = u; return; }
+      } catch(err){}
+      /* 2) 退路：通知父页跳转 */
+      if (window.parent && window.parent !== window){
+        try { window.parent.postMessage({ nav: u }, '*'); return; } catch(err){}
+      }
+      /* 3) 独立打开时自身跳转 */
+      location.href = u;
+    });
+  });
+  var gotoBtns = [].slice.call(document.querySelectorAll('[data-goto]'));
+  gotoBtns.forEach(function(el){
+    el.addEventListener('click', function(e){
+      var g = parseInt(el.getAttribute('data-goto'), 10);
+      if (!g) return;
+      if (window.parent && window.parent !== window){
+        e.preventDefault();
+        try { window.parent.postMessage({ goto: g }, '*'); } catch(err){}
+      }
+    });
+  });
+  var cards = [].slice.call(document.querySelectorAll('.cc'));
+  var dots  = [].slice.call(document.querySelectorAll('#dots i'));
+  var n = cards.length;
+  var narrow = window.innerWidth <= 900;
+
+  /* ================= 轮播 ================= */
+  var pos = 0, target = 0, raf = 0, cw = 240, gap = 300, R = 400;
+  var enter = 0;
+  var drag = false, startX = 0, startPos = 0, wasDrag = false;
+  var timer = 0, hover = false;
+
+  var STEP = Math.PI * 2 / 7;
+
+  function measure(){
+    cw = parseFloat(getComputedStyle(stage).getPropertyValue('--cw')) || 240;
+    narrow = window.innerWidth <= 900;
+    /* 环绕半径：卡片分布在以舞台为心的球面赤道上 */
+    R = narrow ? Math.min((W || window.innerWidth) * 0.44, 202)
+               : Math.min((W || window.innerWidth) * 0.30, 432);
+    gap = R * STEP;   /* 拖拽换算：走完一张卡片的弧长 */
+    ballGeom();
+  }
+  function wrapOff(i){
+    var d = i - pos;
+    if (n < 2) return d;
+    while (d > n / 2) d -= n;
+    while (d < -n / 2) d += n;
+    return d;
+  }
+  function current(){ var m = Math.round(pos) % n; return m < 0 ? m + n : m; }
+
+  function render(){
+    var step = Math.PI * 2 / n;
+    var eE = enter;
+    for (var i = 0; i < n; i++){
+      var c = cards[i];
+      var ang = (i - pos) * step;
+      while (ang > Math.PI) ang -= Math.PI * 2;
+      while (ang < -Math.PI) ang += Math.PI * 2;
+      var d = Math.cos(ang);                 /* 1 = 正对观察者 */
+
+      if (d < -0.26){ c.style.opacity = 0; c.style.pointerEvents = 'none'; continue; }
+
+      /* 特写：只有接近正面的卡片才放大 */
+      var fe = Math.pow(Math.max(0, d), 6);
+      var sc = (0.58 + 0.28 * (d + 1) / 2 + 0.42 * fe) * (0.86 + 0.14 * eE);
+      /* 淡化：侧面快速降低不透明 + 叠一层压暗 */
+      var op = ((narrow ? 0.07 : 0.32) + (narrow ? 0.93 : 0.68) * Math.pow(Math.max(0, d), narrow ? 2.6 : 1.3)) * eE;
+      var veil = (narrow ? 0.82 : 0.36) * (1 - Math.max(0, d)) + (1 - eE) * 0.22;
+
+      var x = Math.sin(ang) * R * (0.82 + 0.18 * eE);
+      var y = -Math.cos(ang * 2) * 12;
+      var z = d * 60 - 60;
+      var ry = -ang * 180 / Math.PI * 0.72;
+
+      c.style.transform = 'translate(-50%,-50%) translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,' + z.toFixed(1) + 'px) rotateY(' + ry.toFixed(1) + 'deg) scale(' + sc.toFixed(3) + ')';
+      c.style.opacity = Math.min(1, op).toFixed(3);
+      c.style.setProperty('--veil', Math.min(0.86, veil).toFixed(3));
+      c.style.pointerEvents = Math.abs(ang) < step * 0.9 ? 'auto' : 'none';
+      c.style.zIndex = String(Math.round(200 - Math.abs(ang) * 26));
+      if (Math.abs(ang) < step / 2) c.classList.add('active'); else c.classList.remove('active');
+    }
+    var cur = current();
+    for (var d = 0; d < dots.length; d++) dots[d].classList.toggle('on', cur === d);
+  }
+  function tick(){
+    pos += (target - pos) * 0.17;
+    if (Math.abs(target - pos) < 0.0015){ pos = target; render(); raf = 0; return; }
+    render(); raf = requestAnimationFrame(tick);
+  }
+  function go(v){ target = v; if (!raf) raf = requestAnimationFrame(tick); }
+  function resetTimer(){
+    clearInterval(timer);
+    timer = setInterval(function(){
+      if (document.hidden || drag || hover) return;
+      go(Math.round(target) + 1);
+    }, 4600);
+  }
+
+  /* ================= 背景画布：二进制 + 球体 ================= */
+  var cv = document.getElementById('bg'), ctx = cv.getContext('2d');
+  var W = 0, H = 0, DPR = 1;
+  var parts = [], ballPts = [], ballEdges = [], rings = [];
+  var ballA = 0, ballGrow = 0, ballYaw = 0.35, ballCy = 0, ballR = 260;
+  var holes = [], holeT = 0, holeFrame = 0;
+  var lastT = 0, tAll = 0;
+  var bl = document.getElementById('buildline');
+
+  function ballGeom(){
+    ballCy = H * 0.47;
+    ballR = narrow ? Math.min(W * 0.50, H * 0.42) : Math.min(W * 0.26, H * 0.42);
+  }
+
+  /* 画布只覆盖轮播带：动画不外溢到整页，合成面积减少约 55% */
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, narrow ? 1 : 1.25);
+    var r = stage.getBoundingClientRect();
+    var mr = document.querySelector('main').getBoundingClientRect();
+    W = Math.max(2, Math.round(r.width));
+    H = Math.max(2, Math.round(r.height));
+    cv.style.left = Math.round(r.left - mr.left) + 'px';
+    cv.style.top = Math.round(r.top - mr.top) + 'px';
+    cv.style.width = W + 'px';
+    cv.style.height = H + 'px';
+    cv.width = Math.round(W * DPR);
+    cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ballGeom();
+  }
+
+  /* ---- 二进制粒子：从四周飞向页面主体 ---- */
+  var GLYPHS = '0101100101011010011010010110';
+  function buildParticles(){
+    var spots = [];
+    /* 目标点 = 球面点在当前视角下的投影，粒子飞过去正好拼出球 */
+    if (ballPts.length){
+      var cy1 = Math.cos(ballYaw), sy1 = Math.sin(ballYaw);
+      var tiltX = -0.24, cx1 = Math.cos(tiltX), sx1 = Math.sin(tiltX);
+      var S = ballR, cxx = W / 2, cyy = ballCy, ff = 3.2;
+      var cnt2 = narrow ? 150 : Math.min(300, ballPts.length * 2);
+      for (var i2 = 0; i2 < cnt2; i2++){
+        var pt = ballPts[i2 % ballPts.length];
+        var X = pt.x * cy1 - pt.z * sy1, Z = pt.x * sy1 + pt.z * cy1;
+        var Y = pt.y * cx1 - Z * sx1; Z = pt.y * sx1 + Z * cx1;
+        var dd = ff / (ff + Z);
+        /* 球面点本身 + 少量抖动，让边缘自然 */
+        spots.push([
+          (cxx + X * S * dd + (Math.random() - 0.5) * 5) / W,
+          (cyy + Y * S * dd + (Math.random() - 0.5) * 5) / H
+        ]);
+      }
+    }
+
+    parts = [];
+    for (var i = 0; i < spots.length; i++){
+      var tgt = [spots[i][0] * W, spots[i][1] * H];
+      var side = Math.floor(Math.random() * 4);
+      var sx, sy;
+      if (side === 0){ sx = -30 - Math.random() * 120; sy = Math.random() * H; }
+      else if (side === 1){ sx = W + 30 + Math.random() * 120; sy = Math.random() * H; }
+      else if (side === 2){ sx = Math.random() * W; sy = -30 - Math.random() * 90; }
+      else { sx = Math.random() * W; sy = H + 30 + Math.random() * 90; }
+      parts.push({
+        sx: sx, sy: sy, tx: tgt[0], ty: tgt[1],
+        born: Math.random() * 2.02,
+        dur: 0.72 + Math.random() * 0.52,
+        ch: GLYPHS.charAt((Math.random() * GLYPHS.length) | 0),
+        sz: 9 + Math.round(Math.random()) * 2,
+        hold: 0.45 + Math.random() * 0.65
+      });
+    }
+  }
+
+  function drawParts(t){
+    /* tt：入场起点后的秒数。每颗粒子有自己的出生 / 到达 / 消亡，不会被整体截断 */
+    var tt = t - 0.10;
+    for (var i = 0; i < parts.length; i++){
+      var o = parts[i];
+      var local = (tt - o.born) / o.dur;
+      if (local < 0) continue;
+      if (local >= 1){
+        var k = Math.max(0, 1 - (tt - o.born - o.dur) / o.hold);
+        if (k <= 0) continue;
+        ctx.globalAlpha = Math.pow(k, 1.5) * 0.78;
+        ctx.fillStyle = k > 0.6 ? 'rgb(224,211,186)' : 'rgb(146,146,138)';
+        ctx.font = (o.sz * (0.5 + 0.5 * k)).toFixed(1) + 'px monospace';
+        var pull = (1 - k);
+        ctx.fillText(o.ch,
+          o.tx + (W / 2 - o.tx) * pull * 0.07,
+          o.ty + (ballCy - o.ty) * pull * 0.07 + pull * 9);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      var e = 1 - Math.pow(1 - local, 3);
+      var x = o.sx + (o.tx - o.sx) * e;
+      var y = o.sy + (o.ty - o.sy) * e;
+      var a = 0.12 + 0.62 * e;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = local > 0.86 ? 'rgb(232,214,186)' : 'rgb(150,170,168)';
+      ctx.fillText(o.ch, x, y);
+      if (local > 0.12){
+        ctx.globalAlpha = a * 0.2;
+        ctx.fillText(GLYPHS.charAt((i * 7) % GLYPHS.length), x + (o.sx - o.tx) * 0.012, y + (o.sy - o.ty) * 0.012);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* ---- 球体点云 ---- */
+  function buildBall(){
+    var N = narrow ? 88 : Math.max(150, Math.min(240, Math.round(W * H / 7000)));
+    ballPts = [];
+    var g = Math.PI * (3 - Math.sqrt(5));
+    for (var i = 0; i < N; i++){
+      var yy = 1 - (i / (N - 1)) * 2;
+      var rad = Math.sqrt(Math.max(0, 1 - yy * yy));
+      var th = g * i;
+      ballPts.push({
+        x: Math.cos(th) * rad, y: yy, z: Math.sin(th) * rad,
+        ph: Math.random() * 6.28, s: 0.5 + Math.random() * 0.9
+      });
+    }
+    ballEdges = [];
+    var lim = narrow ? 0.52 : 0.40;
+    for (var a = 0; a < N; a++){
+      var best = [];
+      for (var b = 0; b < N; b++){
+        if (b === a) continue;
+        var dx = ballPts[a].x - ballPts[b].x, dy = ballPts[a].y - ballPts[b].y, dz = ballPts[a].z - ballPts[b].z;
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < lim * lim) best.push([d2, b]);
+      }
+      best.sort(function(u, v){ return u[0] - v[0]; });
+      for (var c = 0; c < Math.min(2, best.length); c++){
+        var j = best[c][1];
+        if (j > a) ballEdges.push([a, j]);
+      }
+    }
+    rings = [];
+    for (var r2 = 0; r2 < 3; r2++){
+      var tilt = (r2 - 1) * 0.56, pts = [], m;
+      for (m = 0; m <= 64; m++){
+        var ang = m / 64 * Math.PI * 2;
+        var px = Math.cos(ang) * 1.06, py = Math.sin(ang) * 1.06;
+        pts.push([px, py * Math.cos(tilt), py * Math.sin(tilt)]);
+      }
+      rings.push(pts);
+    }
+  }
+
+  /* 所有可见卡片占据的屏幕矩形：球体在这些范围内不绘制 */
+  function updateHole(dt){
+    holeT += dt;
+    if (holeT < 160 && holes.length) return;
+    holeT = 0;
+    holes.length = 0;
+    var base = cv.getBoundingClientRect();
+    for (var i = 0; i < cards.length; i++){
+      var c = cards[i];
+      if (parseFloat(c.style.opacity || 0) < 0.06) continue;
+      var r = c.getBoundingClientRect();
+      holes.push(r.left - base.left - 10, r.top - base.top - 10,
+                 r.right - base.left + 10, r.bottom - base.top + 10);
+    }
+  }
+  function inHole(x, y){
+    for (var i = 0; i < holes.length; i += 4){
+      if (x > holes[i] && x < holes[i + 2] && y > holes[i + 1] && y < holes[i + 3]) return true;
+    }
+    return false;
+  }
+
+  function drawBall(){
+    if (ballA <= 0.001) return;
+    var S = ballR * (0.55 + 0.45 * ballGrow);
+    var cy1 = Math.cos(ballYaw), sy1 = Math.sin(ballYaw);
+    var tiltX = -0.24, cx1 = Math.cos(tiltX), sx1 = Math.sin(tiltX);
+    var f = 3.2;
+    function proj(x, y, z){
+      var X = x * cy1 - z * sy1, Z = x * sy1 + z * cy1;
+      var Y = y * cx1 - Z * sx1; Z = y * sx1 + Z * cx1;
+      var d = f / (f + Z);
+      return { x: W / 2 + X * S * d, y: ballCy + Y * S * d, z: Z, d: d };
+    }
+    var q, i, A, B;
+    for (var ri = 0; ri < rings.length; ri++){
+      var rp = rings[ri], pen = false;
+      ctx.beginPath();
+      for (q = 0; q < rp.length; q++){
+        var pp = proj(rp[q][0], rp[q][1], rp[q][2]);
+        if (inHole(pp.x, pp.y)){ pen = false; continue; }
+        if (!pen){ ctx.moveTo(pp.x, pp.y); pen = true; }
+        else ctx.lineTo(pp.x, pp.y);
+      }
+      ctx.strokeStyle = 'rgba(200,168,124,' + (0.16 * ballA).toFixed(3) + ')';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    for (i = 0; i < ballEdges.length; i++){
+      A = proj(ballPts[ballEdges[i][0]].x, ballPts[ballEdges[i][0]].y, ballPts[ballEdges[i][0]].z);
+      B = proj(ballPts[ballEdges[i][1]].x, ballPts[ballEdges[i][1]].y, ballPts[ballEdges[i][1]].z);
+      if (inHole(A.x, A.y) && inHole(B.x, B.y)) continue;
+      ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+    }
+    ctx.strokeStyle = 'rgba(143,174,169,' + (0.13 * ballA).toFixed(3) + ')';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+
+    var batched = {};
+    for (i = 0; i < ballPts.length; i++){
+      var pt = ballPts[i], pr = proj(pt.x, pt.y, pt.z);
+      if (inHole(pr.x, pr.y)) continue;
+      var lum = Math.max(0.12, Math.min(1, (1.4 - pr.z) / 2.4));
+      var tw = 0.55 + 0.45 * Math.sin(tAll * 0.9 + pt.ph);
+      var al = (0.14 + 0.52 * lum * tw) * ballA;
+      var key = Math.round(al * 8);
+      if (!batched[key]) batched[key] = [];
+      batched[key].push(pr.x, pr.y, (0.9 + pr.d * pt.s * 1.5));
+    }
+    for (var k in batched){
+      var arr = batched[k];
+      ctx.fillStyle = 'rgba(244,241,234,' + (Number(k) / 8).toFixed(3) + ')';
+      ctx.beginPath();
+      for (i = 0; i < arr.length; i += 3){
+        ctx.moveTo(arr[i] + arr[i + 2], arr[i + 1]);
+        ctx.arc(arr[i], arr[i + 1], arr[i + 2], 0, 6.2832);
+      }
+      ctx.fill();
+    }
+  }
+
+  /* ---- 主循环 ---- */
+  var TL = { pStart: 0.10, pEnd: 4.55, ballIn: 2.05, ballFull: 3.65 };
+  var t0 = 0;
+
+  var lastDraw = 0;
+  function loop(now){
+    if (!t0) t0 = now;
+    var dt = Math.min(50, now - (lastT || now)); lastT = now;
+    tAll += dt * 0.001;
+    var t = (now - t0) / 1000;
+
+    /* 入场期跑满帧，稳定后压到 30fps：球体自转慢，肉眼无差 */
+    var gap = t > 4.4 ? 31 : 15;
+    if (now - lastDraw < gap){ requestAnimationFrame(loop); return; }
+    lastDraw = now;
+
+    if (bl){
+      if (t > 0.34 && t < 2.46){
+        var bp = (t - 0.34) / 2.12;
+        bl.style.transform = 'translate3d(' + (bp * 104).toFixed(2) + 'vw,0,0)';
+        bl.style.opacity = (bp < 0.08 ? bp / 0.08 : (bp > 0.82 ? (1 - bp) / 0.18 : 1)) * 0.92;
+      } else if (t >= 2.46 && bl.style.opacity !== '0'){
+        bl.style.opacity = 0;
+        bl = null;
+      }
+    }
+    if (!document.hidden){
+      if (t < 4.6){
+        /* 用擦除做拖尾：不叠加任何底色，画布与页面底色永远一致 */
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = 'rgba(0,0,0,0.24)';
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-over';
+      } else {
+        ctx.clearRect(0, 0, W, H);
+      }
+      if (t < TL.pEnd){
+        ctx.font = '10px monospace';
+        drawParts(t);
+      }
+      if (t > TL.ballIn){
+        var bp = Math.min(1, (t - TL.ballIn) / (TL.ballFull - TL.ballIn));
+        ballA = 1 - Math.pow(1 - bp, 2.2);
+        ballGrow = bp;
+        ballYaw += 0.00035 * dt;
+        updateHole(dt);
+        drawBall();
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ================= 标题解码 ================= */
+  function decodeAll(){
+    var items = [].slice.call(document.querySelectorAll('h1 i'));
+    items.forEach(function(el, idx){
+      var real = el.getAttribute('data-ch') || el.textContent;
+      setTimeout(function(){
+        var t0d = performance.now();
+        var iv = setInterval(function(){
+          var p = (performance.now() - t0d) / 680;
+          if (p >= 1){ el.textContent = real; clearInterval(iv); return; }
+          if (p < 0.62 || Math.random() > (p - 0.62) / 0.38){
+            el.textContent = (Math.random() * 2) | 0 ? '1' : '0';
+          } else {
+            el.textContent = real;
+          }
+        }, 46);
+      }, 640 + idx * 85);
+    });
+  }
+
+  /* ================= 交互 ================= */
+  var downTarget = null;
+  stage.addEventListener('pointerdown', function(e){
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    downTarget = e.target;              /* setPointerCapture 之前记下真实目标 */
+    drag = true; wasDrag = false;
+    startX = e.clientX; startPos = pos;
+    stage.classList.add('dragging');
+    try { stage.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  stage.addEventListener('pointermove', function(e){
+    if (!drag) return;
+    var dx = e.clientX - startX;
+    if (!wasDrag && Math.abs(dx) > 6) wasDrag = true;
+    if (wasDrag){ pos = startPos - dx / (gap * 0.9); render(); }
+  });
+  function endDrag(){
+    if (!drag) return;
+    drag = false; stage.classList.remove('dragging');
+    if (wasDrag){ var v = Math.round(pos); pos = v; target = v; render(); resetTimer(); }
+  }
+  stage.addEventListener('pointerup', function(e){
+    var moved = wasDrag;
+    endDrag();
+    if (moved) return;
+    /* 指针被 setPointerCapture 劫持，<a> 的默认跳转不会触发，这里按坐标补上 */
+    /* 优先用按下时记录的目标：卡片在球面上有 3D 旋转，
+       包围盒中心与视觉中心并不重合，坐标命中会落空 */
+    var card = downTarget && downTarget.closest ? downTarget.closest('.cc[data-nav]') : null;
+    if (!card){
+      var el = document.elementFromPoint(e.clientX, e.clientY);
+      card = el && el.closest ? el.closest('.cc[data-nav]') : null;
+    }
+    if (!card) return;
+    var u = card.getAttribute('data-nav'); if (!u) return;
+    try { if (window.top && window.top !== window){ window.top.location.href = u; return; } } catch(err){}
+    if (window.parent && window.parent !== window){ try{ window.parent.postMessage({nav:u},'*'); return; }catch(err){} }
+    location.href = u;
+  });
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('click', function(e){
+    if (wasDrag){ e.preventDefault(); e.stopPropagation(); wasDrag = false; }
+  }, true);
+
+  var prev = document.getElementById('prev'), next = document.getElementById('next');
+  if (prev) prev.addEventListener('click', function(){ go(Math.round(target) - 1); resetTimer(); });
+  if (next) next.addEventListener('click', function(){ go(Math.round(target) + 1); resetTimer(); });
+  dots.forEach(function(d, i){
+    d.addEventListener('click', function(){
+      var base = Math.round(target), cur = current(), diff = i - cur;
+      if (diff > n / 2) diff -= n;
+      if (diff < -n / 2) diff += n;
+      go(base + diff); resetTimer();
+    });
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowLeft'){ go(Math.round(target) - 1); resetTimer(); }
+    if (e.key === 'ArrowRight'){ go(Math.round(target) + 1); resetTimer(); }
+  });
+  stage.addEventListener('mouseenter', function(){ hover = true; });
+  stage.addEventListener('mouseleave', function(){ hover = false; });
+
+  var rt = 0;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(function(){ resize(); measure(); render(); }, 140);
+  });
+
+  /* ================= 启动 ================= */
+  resize();
+  buildBall();
+  buildParticles();
+  measure();
+  render();
+  requestAnimationFrame(loop);
+  /* 字体与弹性布局稳定后再校准球心 */
+  requestAnimationFrame(function(){ resize(); buildParticles(); });
+  setTimeout(function(){ resize(); }, 600);
+  setTimeout(function(){ resize(); }, 1600);
+
+  requestAnimationFrame(function(){
+    document.body.classList.add('ready');
+    decodeAll();
+  });
+
+  /* 卡片：粒子汇聚到 1.35s 后开始凝聚 */
+  setTimeout(function(){
+    var st = performance.now(), dur = 1500;
+    (function step(now){
+      enter = Math.min(1, (now - st) / dur);
+      render();
+      if (enter < 1) requestAnimationFrame(step);
+      else cards.forEach(function(c){ c.style.willChange = ''; });
+    })(st);
+    resetTimer();
+  }, 1350);
+})();
+</script>
+</body>
+</html>
